@@ -301,3 +301,46 @@ def test_compute_financial_scenarios_unit():
     assert scenarios.loc[scenarios["scenario"] == "Bull Case (Optimistic)", "roi_pct"].iloc[0] > \
            scenarios.loc[scenarios["scenario"] == "Base Case (Expected)", "roi_pct"].iloc[0]
 
+
+def test_rfm_quintile_boundaries_and_bed_metrics():
+    """Verify RFM quintile boundary extraction and bed occupancy profiling columns."""
+    np.random.seed(42)
+    n = 100
+    mock_df = pd.DataFrame({
+        "patient_id": [f"P{i:04d}" for i in range(n)],
+        "recency_days": np.random.randint(1, 500, n),
+        "visit_frequency": np.random.randint(1, 20, n),
+        "monetary_total": np.random.uniform(0, 50000, n),
+        "avg_billing_value": np.random.uniform(0, 5000, n),
+        "admission_frequency": np.random.binomial(1, 0.3, n),
+        "avg_length_of_stay": np.random.uniform(0, 12, n),
+        "total_los": np.random.randint(0, 15, n),
+        "readmission_rate": np.random.uniform(0, 15, n),
+        "lab_utilization": np.random.randint(0, 5, n),
+    })
+    scored = rfm.assign_rfm_segments(rfm.calculate_rfm_scores(mock_df))
+    bounds = rfm.generate_rfm_quintile_table(scored)
+    summary = rfm.generate_rfm_profile_table(scored)
+
+    assert len(bounds) == 15  # 3 dimensions x 5 scores
+    assert {"dimension", "score", "min_val", "median_val", "max_val"}.issubset(bounds.columns)
+    assert {"bed_day_share_pct", "bed_occupancy_pct", "readmission_rate_pct"}.issubset(summary.columns)
+
+
+def test_kmeans_recommendations_structure():
+    """Verify K-Means 5-cluster strategic action table reconciles financially."""
+    km_recs = br.get_kmeans_recommendations_dataframe()
+    assert len(km_recs) == 5
+    assert {"cluster_id", "cluster_name", "recommended_action", "estimated_cost_inr", "expected_benefit_inr", "target_value"}.issubset(km_recs.columns)
+    assert (km_recs["expected_benefit_inr"] > km_recs["estimated_cost_inr"]).all()
+    assert km_recs["estimated_cost_inr"].sum() == 6150000
+    assert km_recs["expected_benefit_inr"].sum() == 17100000
+
+
+def test_kmeans_segment_profiles_has_bed_and_readmission_kpis():
+    """Verify generated segment_profiles.csv includes LOS, bed occupancy, and 30d readmission KPIs."""
+    prof = pd.read_csv(os.path.join("data", "processed", "segment_profiles.csv"))
+    assert len(prof) == 5
+    required_kpis = {"patient_count", "patient_share_pct", "revenue_share_pct", "avg_los_days", "bed_day_share_pct", "bed_occupancy_pct", "readmission_rate_pct"}
+    assert required_kpis.issubset(set(prof.columns))
+

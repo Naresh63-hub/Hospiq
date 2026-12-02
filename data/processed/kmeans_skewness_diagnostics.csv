@@ -1,0 +1,9 @@
+feature,skew_before,skew_after,transformation,mean_after_log,std_after_log
+recency_days,1.47,-0.64,log1p + StandardScaler,4.473,1.238
+visit_frequency,8.89,0.3,log1p + StandardScaler,1.314,0.76
+monetary_total,10.96,0.21,log1p + StandardScaler,4.285,4.472
+avg_billing_value,4.62,0.17,log1p + StandardScaler,4.002,4.14
+admission_frequency,2.14,0.93,log1p + StandardScaler,0.388,0.5
+avg_length_of_stay,8.74,1.61,log1p + StandardScaler,0.741,1.045
+lab_utilization,0.84,-0.18,log1p + StandardScaler,0.753,0.507
+department_diversity,0.94,-0.13,log1p + StandardScaler,0.947,0.611

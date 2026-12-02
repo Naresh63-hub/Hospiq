@@ -106,9 +106,83 @@ RECOMMENDATIONS = [
 ]
 
 
+KMEANS_CLUSTER_RECOMMENDATIONS = [
+    {
+        "cluster_id": 0,
+        "cluster_name": "High-Value Episodic & Specialized Ambulatory",
+        "segment_share_pct": 22.64,
+        "revenue_share_pct": 49.23,
+        "recommended_action": "Dedicated Specialty Follow-Up Navigator & Annual Preventive Package: Assign specialty coordinators post-procedure with 90-day preventive review tele-consults to convert single-episode high-spend outpatients into longitudinal patients.",
+        "estimated_cost_inr": 1500000,
+        "expected_benefit_inr": 3950000,
+        "roi_pct": 163.3,
+        "measurement_kpi": "12-Month Repeat Outpatient Recapture & Preventive Conversion",
+        "target_value": "Repeat capture >= 35% (baseline ~18%), Mean Recency < 150 days",
+        "clinical_safeguards": "Follow-ups ordered solely per post-procedure clinical protocols."
+    },
+    {
+        "cluster_id": 1,
+        "cluster_name": "High-Acuity Inpatient Surgical & Complex Care",
+        "segment_share_pct": 18.31,
+        "revenue_share_pct": 37.53,
+        "recommended_action": "Transitional Home-Recovery Protocol & 7-Day Discharge Nurse Call: Mandatory post-discharge nurse tele-monitoring at Days 3, 7, and 21 plus expedited outpatient surgical wound/follow-up clinic slots.",
+        "estimated_cost_inr": 1850000,
+        "expected_benefit_inr": 4400000,
+        "roi_pct": 137.8,
+        "measurement_kpi": "30-Day Readmission Rate & Average Length of Stay (LOS)",
+        "target_value": "Reduce 30-day readmissions from 10.02% to <= 8.0%; Reduce ALOS by 1.1 days (~5,200 bed-days freed)",
+        "clinical_safeguards": "Discharge timing remains strictly physician-governed by clinical stability criteria."
+    },
+    {
+        "cluster_id": 2,
+        "cluster_name": "High-Engagement Multi-Specialty Chronic Outpatients",
+        "segment_share_pct": 16.33,
+        "revenue_share_pct": 13.24,
+        "recommended_action": "Unified Chronic Care Bundled Membership & Home Phlebotomy: Consolidate quarterly Cardiology/Endocrinology lab panels and automated WhatsApp medication adherence tracking.",
+        "estimated_cost_inr": 1200000,
+        "expected_benefit_inr": 2950000,
+        "roi_pct": 145.8,
+        "measurement_kpi": "Cross-Specialty Diagnostic Adherence & Annual Retention",
+        "target_value": "Protocol adherence >= 88%, Multi-dept coordination >= 92%",
+        "clinical_safeguards": "Evidence-based ICMR chronic disease guidelines; zero unindicated tests."
+    },
+    {
+        "cluster_id": 3,
+        "cluster_name": "Lapsed / Low-Utilization General Ambulatory",
+        "segment_share_pct": 23.09,
+        "revenue_share_pct": 0.00,
+        "recommended_action": "Digital Fast-Track Token Triage & Subsidized Preventive Screening: Partner with Hyderabad IT parks/RWAs for wellness recall camps and <25-minute express general medicine clinic lanes.",
+        "estimated_cost_inr": 750000,
+        "expected_benefit_inr": 1850000,
+        "roi_pct": 146.7,
+        "measurement_kpi": "Ambulatory Reactivation & Primary Care Conversion Rate",
+        "target_value": "Reactivation >= 12%, Door-to-doctor wait < 25 mins",
+        "clinical_safeguards": "Manchester Triage emergency prioritization preserved; opt-out privacy compliance."
+    },
+    {
+        "cluster_id": 4,
+        "cluster_name": "Subsidized / Institutional Inpatient Care",
+        "segment_share_pct": 19.63,
+        "revenue_share_pct": 0.00,
+        "recommended_action": "Institutional Claim Acceleration & Step-Down Care Transitions: Pre-authorized scheme discharge coordinators and step-down rehabilitation partnerships to cut avoidable inpatient bed-days (currently 50.26% of all bed-days).",
+        "estimated_cost_inr": 850000,
+        "expected_benefit_inr": 3950000,
+        "roi_pct": 364.7,
+        "measurement_kpi": "Inpatient Bed-Day Turnaround & 30-Day Readmission Reduction",
+        "target_value": "Reduce ALOS from 11.67 to <= 10.2 days (~3,200 bed-days freed); Readmission <= 8.2%",
+        "clinical_safeguards": "Equal clinical standard of care guaranteed regardless of government/institutional reimbursement tier."
+    }
+]
+
+
 def get_recommendations_dataframe() -> pd.DataFrame:
-    """Return structured recommendations dataframe."""
+    """Return structured RFM recommendations dataframe."""
     return pd.DataFrame(RECOMMENDATIONS)
+
+
+def get_kmeans_recommendations_dataframe() -> pd.DataFrame:
+    """Return structured K-Means cluster recommendations dataframe."""
+    return pd.DataFrame(KMEANS_CLUSTER_RECOMMENDATIONS)
 
 
 def compute_financial_scenarios(df_recs: pd.DataFrame = None) -> pd.DataFrame:
@@ -191,11 +265,16 @@ def plot_financial_scenarios(scenarios_df: pd.DataFrame) -> str:
 
 
 def save_recommendations_report(output_path: str):
-    """Save recommendations as formatted CSV and compute scenario models."""
+    """Save RFM and K-Means recommendations as formatted CSVs and compute scenario models."""
     df = get_recommendations_dataframe()
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
     df.to_csv(output_path, index=False)
     print(f"Saved recommendations table to: {output_path}")
+
+    df_km = get_kmeans_recommendations_dataframe()
+    km_rec_path = os.path.join(os.path.dirname(output_path), "kmeans_business_recommendations.csv")
+    df_km.to_csv(km_rec_path, index=False)
+    print(f"Saved K-Means recommendations table to: {km_rec_path}")
     
     # Scenarios
     scenarios_df = compute_financial_scenarios(df)

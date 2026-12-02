@@ -84,26 +84,61 @@ def assign_rfm_segments(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+def generate_rfm_quintile_table(df_rfm: pd.DataFrame) -> pd.DataFrame:
+    """Compute exact min/median/mean/max boundaries for each R, F, M quintile (1-5)."""
+    rows = []
+    metric_specs = [
+        ("r_score", "recency_days", "Recency (Days, reverse-scored)"),
+        ("f_score", "visit_frequency", "Frequency (Total OPD + IPD Visits)"),
+        ("m_score", "monetary_total", "Monetary (Corrected Net Spend INR)"),
+    ]
+    for score_col, val_col, label in metric_specs:
+        grouped = df_rfm.groupby(score_col)[val_col].agg(["count", "min", "median", "mean", "max"]).reset_index()
+        for _, r in grouped.iterrows():
+            rows.append({
+                "dimension": label,
+                "score": int(r[score_col]),
+                "patient_count": int(r["count"]),
+                "min_val": round(float(r["min"]), 2),
+                "median_val": round(float(r["median"]), 2),
+                "mean_val": round(float(r["mean"]), 2),
+                "max_val": round(float(r["max"]), 2),
+            })
+    return pd.DataFrame(rows)
+
+
 def generate_rfm_profile_table(df_rfm: pd.DataFrame) -> pd.DataFrame:
     """Compute comprehensive KPI summary across all RFM segments."""
     total_patients = len(df_rfm)
     total_revenue = df_rfm["monetary_total"].sum()
+    total_bed_days = max(1.0, float(df_rfm["total_los"].sum())) if "total_los" in df_rfm.columns else 1.0
+    # Network total available bed-days across 4 hospitals (1,250 beds * 670 days)
+    network_available_bed_days = 1250.0 * 670.0
     
-    summary = df_rfm.groupby("rfm_segment").agg(
-        patient_count=("patient_id", "count"),
-        total_revenue_inr=("monetary_total", "sum"),
-        avg_recency_days=("recency_days", "mean"),
-        avg_visit_frequency=("visit_frequency", "mean"),
-        avg_monetary_value_inr=("monetary_total", "mean"),
-        avg_billing_per_txn=("avg_billing_value", "mean"),
-        admission_rate_pct=("admission_frequency", lambda x: (x > 0).mean() * 100),
-        avg_los_days=("avg_length_of_stay", "mean"),
-        readmission_rate_pct=("readmission_rate", "mean"),
-        lab_utilization_avg=("lab_utilization", "mean"),
-    ).reset_index()
+    agg_dict = {
+        "patient_count": ("patient_id", "count"),
+        "total_revenue_inr": ("monetary_total", "sum"),
+        "avg_recency_days": ("recency_days", "mean"),
+        "avg_visit_frequency": ("visit_frequency", "mean"),
+        "avg_monetary_value_inr": ("monetary_total", "mean"),
+        "avg_billing_per_txn": ("avg_billing_value", "mean"),
+        "admission_rate_pct": ("admission_frequency", lambda x: (x > 0).mean() * 100),
+        "avg_los_days": ("avg_length_of_stay", "mean"),
+        "readmission_rate_pct": ("readmission_rate", "mean"),
+        "lab_utilization_avg": ("lab_utilization", "mean"),
+        "avg_rfm_composite_score": ("rfm_composite_score", "mean"),
+    }
+    if "total_los" in df_rfm.columns:
+        agg_dict["total_bed_days"] = ("total_los", "sum")
+
+    summary = df_rfm.groupby("rfm_segment").agg(**agg_dict).reset_index()
+    if "total_bed_days" not in summary.columns:
+        summary["total_bed_days"] = 0.0
     
     summary["patient_share_pct"] = (summary["patient_count"] / total_patients) * 100
     summary["revenue_share_pct"] = (summary["total_revenue_inr"] / total_revenue) * 100
+    summary["bed_day_share_pct"] = ((summary["total_bed_days"] / total_bed_days) * 100).round(2)
+    summary["bed_occupancy_pct"] = ((summary["total_bed_days"] / network_available_bed_days) * 100).round(2)
     
     # Sort logically by revenue contribution
     summary = summary.sort_values(by="revenue_share_pct", ascending=False).reset_index(drop=True)
@@ -116,6 +151,7 @@ def generate_rfm_profile_table(df_rfm: pd.DataFrame) -> pd.DataFrame:
     summary["admission_rate_pct"] = summary["admission_rate_pct"].round(2)
     summary["avg_los_days"] = summary["avg_los_days"].round(2)
     summary["readmission_rate_pct"] = summary["readmission_rate_pct"].round(2)
+    summary["avg_rfm_composite_score"] = summary["avg_rfm_composite_score"].round(2)
     summary["patient_share_pct"] = summary["patient_share_pct"].round(2)
     summary["revenue_share_pct"] = summary["revenue_share_pct"].round(2)
     
@@ -163,21 +199,43 @@ def plot_rfm_charts(df_rfm: pd.DataFrame, summary: pd.DataFrame) -> dict:
     plt.close(fig)
     
     # Chart 3: KPI Heatmap Comparison
-    kpi_cols = ["avg_recency_days", "avg_visit_frequency", "avg_monetary_value_inr", "admission_rate_pct", "readmission_rate_pct"]
+    kpi_cols = ["avg_recency_days", "avg_visit_frequency", "avg_monetary_value_inr", "avg_los_days", "bed_day_share_pct", "admission_rate_pct", "readmission_rate_pct"]
     norm_summary = summary.set_index("rfm_segment")[kpi_cols].copy()
     # Normalize 0-1 for heatmap display
     norm_summary_scaled = (norm_summary - norm_summary.min()) / (norm_summary.max() - norm_summary.min() + 1e-6)
     
-    fig, ax = plt.subplots(figsize=(9, 4.5))
+    fig, ax = plt.subplots(figsize=(11, 5.0))
     sns.heatmap(norm_summary_scaled, annot=norm_summary.round(1), fmt="g", cmap="YlGnBu", cbar=True, ax=ax, linewidths=0.5)
-    ax.set_title("RFM 3: Clinical & Financial KPI Comparison Matrix")
+    ax.set_title("RFM 3: Clinical, Capacity & Financial KPI Comparison Matrix")
     ax.set_ylabel("RFM Segment")
     fig.tight_layout()
     chart3_path = os.path.join(FIGURE_DIR, "rfm_03_kpi_comparison.png")
-    fig.savefig(chart3_path)
+    fig.savefig(chart3_path, dpi=200)
+    plt.close(fig)
+
+    # Chart 4: R x F Quintile Matrix & Composite Score Distribution
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.5, 5))
+    rf_rev = df_rfm.pivot_table(index="r_score", columns="f_score", values="monetary_total", aggfunc="mean", fill_value=0)
+    rf_rev = rf_rev.sort_index(ascending=False)
+    sns.heatmap(rf_rev, annot=True, fmt=",.0f", cmap="Blues", ax=ax1, linewidths=0.5, cbar_kws={"label": "Mean Spend (INR)"})
+    ax1.set_title("RFM 4A: Mean Patient Spend (₹) across R × F Quintiles", fontweight="bold")
+    ax1.set_xlabel("Frequency Score (1=Lowest .. 5=Highest)")
+    ax1.set_ylabel("Recency Score (5=Most Recent .. 1=Lapsed)")
+
+    ax2.hist(df_rfm["rfm_composite_score"], bins=20, color="#2b6cb0", edgecolor="white", alpha=0.88)
+    mean_comp = df_rfm["rfm_composite_score"].mean()
+    ax2.axvline(mean_comp, color="#e53e3e", linestyle="--", linewidth=2, label=f"Mean Score: {mean_comp:.2f}")
+    ax2.set_title("RFM 4B: Weighted Composite RFM Score Distribution", fontweight="bold")
+    ax2.set_xlabel("Weighted RFM Score (0.35·R + 0.35·F + 0.30·M)")
+    ax2.set_ylabel("Number of Patients")
+    ax2.grid(True, linestyle="--", alpha=0.4, axis="y")
+    ax2.legend()
+    fig.tight_layout()
+    chart4_path = os.path.join(FIGURE_DIR, "rfm_04_cell_score_distribution.png")
+    fig.savefig(chart4_path, dpi=200)
     plt.close(fig)
     
-    return {"chart1": chart1_path, "chart2": chart2_path, "chart3": chart3_path}
+    return {"chart1": chart1_path, "chart2": chart2_path, "chart3": chart3_path, "chart4": chart4_path}
 
 
 def run_rfm_segmentation(features_path: str, output_path: str) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -193,13 +251,16 @@ def run_rfm_segmentation(features_path: str, output_path: str) -> tuple[pd.DataF
     df_rfm = calculate_rfm_scores(df)
     df_rfm = assign_rfm_segments(df_rfm)
     
-    # Summary profile
+    # Summary profile & quintile bounds
     summary = generate_rfm_profile_table(df_rfm)
+    quintile_bounds = generate_rfm_quintile_table(df_rfm)
     
     # Save outputs
     df_rfm.to_csv(output_path, index=False)
     summary_path = os.path.join(os.path.dirname(output_path), "rfm_segment_summary.csv")
     summary.to_csv(summary_path, index=False)
+    bounds_path = os.path.join(os.path.dirname(output_path), "rfm_quintile_boundaries.csv")
+    quintile_bounds.to_csv(bounds_path, index=False)
     
     # Generate charts
     charts = plot_rfm_charts(df_rfm, summary)

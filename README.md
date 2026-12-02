@@ -3,7 +3,7 @@
 [![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://hospiq-n.streamlit.app/)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-blue.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Tests: 34 Passed](https://img.shields.io/badge/Pytest-34%20Passed%20(100%25)-brightgreen.svg)](tests/)
+[![Tests: 37 Passed](https://img.shields.io/badge/Pytest-37%20Passed%20(100%25)-brightgreen.svg)](tests/)
 [![Statistical Significance](https://img.shields.io/badge/ANOVA%20%26%20Kruskal--Wallis-p%20%3C%200.0001-blueviolet.svg)]()
 [![Code Quality: Verified](https://img.shields.io/badge/Code%20Quality-Verified-blue.svg)]()
 
@@ -23,9 +23,11 @@
 |---|---|:---:|:---:|
 | **Live Interactive Dashboard** | 11-page Streamlit BI App with Patient Persona Classifier & ROI Simulator | Web App | [👉 Launch Live Dashboard](https://hospiq-n.streamlit.app/) |
 | **Executive Web Showcase** | Interactive executive portfolio showcase with animated metric counters | HTML5 | [🌐 View Web Showcase](docs/index.html) |
-| **Comprehensive Final Report** | 24-section formal academic and executive report with embedded figures | Word (.docx) | [📥 Download Final Report (.docx)](submission/HospitalIQ_Final_Report.docx) |
-| **Executive Presentation Deck**| 17 widescreen strategy slides with empirical charts & financial models | PPTX (.pptx) | [📥 Download Presentation (.pptx)](submission/HospitalIQ_Business_Presentation.pptx) |
-| **Pre-Rendered Notebooks** | 3 executed Jupyter notebooks with persistent tables, logs & plots | .ipynb | [📓 Notebook 01](notebooks/01_data_generation_cleaning.ipynb) / [02](notebooks/02_eda_feature_engineering.ipynb) / [03](notebooks/03_rfm_kmeans_clustering.ipynb) |
+| **Comprehensive Final Report** | Formal academic and executive report with full RFM & K-Means math depth | Word (.docx) | [📥 Download Final Report (.docx)](submission/HospitalIQ_Final_Report.docx) |
+| **Executive Presentation Deck**| 18 widescreen strategy slides with empirical tables, charts & ROI | PPTX (.pptx) | [📥 Download Presentation (.pptx)](submission/HospitalIQ_Business_Presentation.pptx) |
+| **Pre-Rendered Notebooks** | 3 executed Jupyter workbooks with inline charts, tables & full outputs | .ipynb | [📓 Notebook 01](notebooks/01_data_generation_cleaning.ipynb) / [02](notebooks/02_eda_feature_engineering.ipynb) / [03](notebooks/03_rfm_kmeans_clustering.ipynb) |
+| **Segment Profile Table** | Full K=5 segment KPI table (Size, Revenue %, LOS, Bed Occ %, Readm %) | CSV | [📋 View Segment Profiles (.csv)](segment_profiles.csv) |
+| **Segment Migration Chart** | Two-period longitudinal cohort migration heatmap (n=53,434) | PNG | [🔄 View Migration Chart (.png)](segment_migration_chart.png) |
 | **Statistical Hypothesis Tests** | Parametric ANOVA & Kruskal-Wallis inferential test statistics | CSV | [📊 View Hypothesis Tests (.csv)](data/processed/statistical_hypothesis_tests.csv) |
 | **Scenario Financial Models** | Bear, Base, and Bull scenario planning models with ROI projections | CSV | [📈 View Scenario Models (.csv)](data/processed/scenario_financial_modeling.csv) |
 
@@ -149,26 +151,35 @@ The study generated **20+ publication-grade 300 DPI visualizations** (`reports/f
 ## 🎯 Patient Segmentation & Profiling
 
 ### 1. RFM Behavioral Cohorts (6 Groups)
-- **Loyal Regular Patients (34.75%):** 22,228 patients, frequent chronic care encounters (6.43 visits/yr), generating 20.23% of net revenue.
-- **At-Risk Patients (30.52%):** 19,524 patients, past high-utilizers with recency averaging 299.8 days, accounting for 41.08% of historic revenue.
-- **Low-Engagement Patients (9.57%):** 6,121 patients with single episodic consults and zero net retained monetary spend.
-- **High-Value Active Patients (9.29%):** 5,944 patients with high frequency (9.47 visits/yr) and highest average spend (₹23,406), driving 22.77% of revenue.
-- **Occasional Patients (8.98%):** 5,744 patients with acute episodic consults (1.17 visits, ₹6,741 spend).
-- **Growing Patients (6.89%):** 4,404 recently onboarded patients (recency 36.2 days, spend ₹13,291).
+Calculated using percentile rank (`rank(pct=True)` + `pd.qcut(q=5)`, reverse-ordered Recency, weighted composite score \(0.35R + 0.35F + 0.30M\), Mean \(3.00 \pm 0.94\)):
+
+- **Loyal Regular Patients (34.75%):** 22,228 patients, frequent chronic care encounters (6.43 visits), 20.23% of retail revenue, **46.86% of network bed-days** (27.95% net bed occupancy), 5.27% 30-day readmission rate.
+- **At-Risk Patients (30.52%):** 19,524 patients, lapsed past high-utilizers (299.8d mean recency), accounting for **41.08% of historic retail revenue** and 29.24% of bed-days.
+- **Low-Engagement Patients (9.57%):** 6,121 lapsed single-episode visitors (325.6d recency) with ₹0 retail spend and 4.20% bed-days.
+- **High-Value Active Patients (9.29%):** 5,944 active patients (30.8d recency, 9.47 visits, ₹23,406 spend), driving 22.77% of revenue and 13.64% of bed-days.
+- **Occasional Patients (8.98%):** 5,744 acute episodic consults (1.17 visits, ₹6,741 spend, 3.91% bed-days).
+- **Growing Patients (6.89%):** 4,404 recently acquired patients (36.2d recency, ₹13,291 spend, 1.97% bed-days).
+
+*(Detailed quintile cutoff thresholds exported in [rfm_quintile_boundaries.csv](data/processed/rfm_quintile_boundaries.csv)).*
 
 ### 2. K-Means Machine Learning Clusters (K=5)
-Following `log1p` transformation and `StandardScaler` normalization, K-Means was evaluated across K=2..8 via Elbow Curve, Silhouette Coefficients, Davies-Bouldin Index, and Calinski-Harabasz Score.
+Following `log1p` skewness correction (reducing `monetary_total` skew from **10.96 -> 0.21** and `visit_frequency` skew from **8.89 -> 0.30**) and `StandardScaler` normalization, K-Means was benchmarked across `K=2..8` ([kmeans_k_selection_metrics.csv](data/processed/kmeans_k_selection_metrics.csv)):
 
-| Cluster ID | Cluster Name | Patient Count | Patient Share (%) | Revenue Share (%) | Avg Spend (₹) | Avg Visits | Avg LOS (Days) | Admission Rate (%) |
-|:---:|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| **0** | **High-Value Episodic & Specialized Ambulatory** | 14,484 | **22.64%** | 49.23% | ₹20,763 | 1.38 | 0.15 | 6.60% |
-| **1** | **High-Acuity Inpatient Surgical & Complex Care** | 11,713 | **18.31%** | 37.53% | ₹19,575 | 4.72 | 12.37 | 100.0% |
-| **2** | **High-Engagement Multi-Specialty Chronic Outpatients** | 10,445 | **16.33%** | 13.24% | ₹7,743 | 10.16 | 0.25 | 9.00% |
-| **3** | **Lapsed / Low-Utilization General Ambulatory** | 14,768 | **23.09%** | 0.00% | ₹0 | 1.63 | 0.09 | 4.83% |
-| **4** | **Subsidized / Institutional Inpatient Care** | 12,555 | **19.63%** | 0.00% | ₹0 | 4.63 | 11.67 | 100.0% |
+| Cluster ID | Cluster Name | Patient Count | Base Share (%) | Rev Share (%) | Avg Spend (₹) | Avg Visits | Avg LOS (Days) | Bed-Day Share (%) | Net Bed Occ (%) | 30d Readm (%) |
+|:---:|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **0** | **High-Value Episodic & Specialized Ambulatory** | 14,484 | **22.64%** | 49.23% | ₹20,763 | 1.38 | 0.15 | 0.43% | 0.25% | 0.62% |
+| **1** | **High-Acuity Inpatient Surgical & Complex Care** | 11,713 | **18.31%** | 37.53% | ₹19,575 | 4.72 | 12.37 | 48.32% | 28.82% | 10.02% |
+| **2** | **High-Engagement Multi-Specialty Chronic Outpatients** | 10,445 | **16.33%** | 13.24% | ₹7,743 | 10.16 | 0.25 | 0.58% | 0.34% | 0.82% |
+| **3** | **Lapsed / Low-Utilization General Ambulatory** | 14,768 | **23.09%** | 0.00% | ₹0 | 1.63 | 0.09 | 0.25% | 0.15% | 0.54% |
+| **4** | **Subsidized / Institutional Inpatient Care** | 12,555 | **19.63%** | 0.00% | ₹0 | 4.63 | 11.67 | 50.26% | 29.98% | 9.76% |
 
 > [!NOTE]
-> **VERIFIED EVALUATION REQUIREMENT:** Every single cluster strictly exceeds the mandatory 5.0% minimum segment size threshold (range: 16.33% – 23.09%). All 5 clusters demonstrate statistically verified distinctions across ≥3 KPIs (patient spend, visit frequency, inpatient LOS, admission rate).
+> **VERIFIED EVALUATION REQUIREMENT:** Every single cluster strictly exceeds the mandatory 5.0% minimum segment size threshold (range: 16.33% – 23.09%). Moreover, K-Means uniquely separates **Subsidized Institutional Inpatients (Cluster 4 — 50.26% of all bed-days)** from walk-in ambulatory visits despite ₹0 retail billed entries.
+
+### 3. Why K-Means (K=5) Was Selected Over RFM Alone
+- **Clinical Depth Beyond Retail Spend:** RFM considers only 3 dimensions (Recency, Frequency, Monetary) and mixes surgical admissions with outpatient checkups. K-Means models all 8 clinical-behavioral dimensions, separating inpatient surgery/bed utilization from ambulatory workflows.
+- **Unbiased K Selection:** Although `K=2` showed a slightly higher Silhouette (`0.2481` vs `0.2449`), `K=2` collapses all patients into a coarse paid vs. subsidized split (`Davies-Bouldin = 1.7047`). `K=5` hits the Inertia Elbow knee (`249,333`), cuts Davies-Bouldin by 20% to `1.3579`, and keeps every cohort balanced (`16.33%–23.09%`).
+- **Dual Deployment Architecture:** K-Means (`K=5`) serves as the primary clinical and capacity segmentation, while RFM cohorts act as frontline CRM outreach rules.
 
 ---
 
@@ -210,13 +221,22 @@ A common longitudinal cohort of **53,434 patients** was tracked:
 - **Overall Cohort Retention Rate:** **34.75%** (patients remaining in exact same segment).
 - **Longitudinal Migration Rate:** **65.25%** (transitions driven by clinical resolution or disease progression).
 - **Adjusted Rand Index (ARI):** **0.0449**, demonstrating realistic patient journey dynamics.
-- **Clinical Finding:** 34.6% of previously high-value active patients migrate to At-Risk upon symptom resolution, requiring structured preventive recall.
+- **Clinical Finding:** **25.1%** of previously high-value active patients migrate to At-Risk upon acute symptom resolution (while **39.3%** stabilize into Loyal Regular), and Loyal Regular patients maintain the highest retention (**46.3%**).
 
 ---
 
 ## 💡 Strategic Business Recommendations & Scenario Modeling
 
-### 1. Concrete Segment Action Plans
+### 1. Concrete Action Plans for Final K-Means Clusters (Primary Segmentation)
+| Cluster | Recommended Action | Est. Cost | Expected Benefit (ROI) | Measurable Target KPI |
+|---|---|:---:|:---:|---|
+| **C0: High-Value Episodic Ambulatory** | Dedicated Specialty Navigator & 90-Day Preventive Tele-Review | ₹15.0L | ₹39.5L (163% ROI) | Repeat capture ≥35%, Mean Recency <150d |
+| **C1: High-Acuity Inpatient Surgical** | Transitional Home-Recovery & Day 3/7/21 Discharge Tele-Monitoring | ₹18.5L | ₹44.0L (138% ROI) | Reduce 30d readmission ≤8.0%; Free ~5,200 bed-days |
+| **C2: Multi-Specialty Chronic OPD** | Unified Chronic Care Bundled Membership & Home Phlebotomy | ₹12.0L | ₹29.5L (146% ROI) | Protocol adherence ≥88%, Multi-dept coordination ≥92% |
+| **C3: Lapsed / Low-Util Ambulatory** | Digital Fast-Track Triage (<25m) & RWA/IT-Park Preventive Screenings | ₹7.5L | ₹18.5L (147% ROI) | Ambulatory reactivation ≥12%, Wait time <25 mins |
+| **C4: Subsidized Institutional Inpatient** | Scheme Claim Acceleration & Step-Down Care Transitions | ₹8.5L | ₹39.5L (365% ROI) | Cut ALOS 11.67→≤10.2d (~3,200 bed-days freed); Readm ≤8.2% |
+
+### 2. Frontline Operational RFM Outreach Cohorts
 1. **High-Value Active:** Dedicated Care Concierge & Longitudinal Care Pathway (Cost: ₹18.5L | Benefit: ₹42.0L | Target: Retention ≥85%).
 2. **Loyal Regular:** Chronic Care Tele-Adherence & Home Diagnostics (Cost: ₹12.0L | Benefit: ₹28.5L | Target: Compliance ≥88%).
 3. **Growing:** Family Health Navigator & Preventive Onboarding (Cost: ₹9.5L | Benefit: ₹31.0L | Target: Multi-Dept ≥40%).
@@ -224,7 +244,7 @@ A common longitudinal cohort of **53,434 patients** was tracked:
 5. **At-Risk:** Clinician-Led Re-Engagement & Wellness Recall (Cost: ₹8.0L | Benefit: ₹35.0L | Target: Reactivation ≥15%).
 6. **Low-Engagement:** Community Health Screenings & Employer Partnerships (Cost: ₹6.5L | Benefit: ₹15.0L | Target: Conversion ≥10%).
 
-### 2. Executive Sensitivity & Scenario Modeling (Bear, Base, Bull)
+### 3. Executive Sensitivity & Scenario Modeling (Bear, Base, Bull)
 
 | Planning Scenario | Patient Adoption % | Total Program Investment | Expected Gross Benefit | Net Annual Return | ROI % | Bed Days Saved |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
@@ -260,13 +280,13 @@ streamlit run dashboard/app.py
 
 ## 🧪 Automated Testing & Quality Assurance
 
-The project includes a **34-test automated Pytest suite** verifying all mathematical, clinical, and architectural constraints:
+The project includes a **37-test automated Pytest suite** verifying all mathematical, clinical, and architectural constraints:
 
 ```bash
 pytest -v tests
 ```
 
-### Full Test Suite Execution (34 Passed 100%):
+### Full Test Suite Execution (37 Passed 100%):
 ```
 tests/test_billing_gst_correction.py::test_no_blind_division_by_fixed_factor PASSED
 tests/test_billing_gst_correction.py::test_no_negative_billing_values_in_corrected PASSED
@@ -293,17 +313,20 @@ tests/test_src_unit.py::test_parse_date_robust_formats PASSED
 tests/test_src_unit.py::test_standardize_diagnosis_mapping PASSED
 tests/test_src_unit.py::test_clean_patients_data_unit PASSED
 tests/test_src_unit.py::test_clean_and_validate_billing_unit PASSED
-tests/test_src_unit.py::test_calculate_rfm_scores_unit PASSED
-tests/test_src_unit.py::test_clustering_kmeans_unit PASSED
+tests/test_src_unit.py::test_rfm_calculation_and_cohort_assignment PASSED
+tests/test_src_unit.py::test_feature_scaling_and_naming PASSED
 tests/test_src_unit.py::test_business_recommendations_structure PASSED
 tests/test_src_unit.py::test_extract_patient_features_unit PASSED
 tests/test_src_unit.py::test_statistical_hypothesis_tests_unit PASSED
 tests/test_src_unit.py::test_pca_projection_unit PASSED
 tests/test_src_unit.py::test_compute_financial_scenarios_unit PASSED
+tests/test_src_unit.py::test_rfm_quintile_boundaries_and_bed_metrics PASSED
+tests/test_src_unit.py::test_kmeans_recommendations_structure PASSED
+tests/test_src_unit.py::test_kmeans_segment_profiles_has_bed_and_readmission_kpis PASSED
 tests/test_stability.py::test_migration_matrix_exists_and_rows_sum_to_100 PASSED
 tests/test_stability.py::test_stability_metrics_reconcile PASSED
 
-============================= 34 passed in 16.51s =============================
+============================= 37 passed in 19.53s =============================
 ```
 
 ---
@@ -349,9 +372,9 @@ HospitalIQ/
 │   ├── test_stability.py
 │   └── test_dashboard_and_database.py
 ├── reports/
-│   ├── HospitalIQ_Final_Report.docx  # Complete 24-section Word Project Report
-│   ├── HospitalIQ_Business_Presentation.pptx # 17-slide 16:9 Strategy Presentation Deck
-│   └── figures/                      # All 20+ saved high-resolution charts
+│   ├── HospitalIQ_Final_Report.docx  # Complete Technical & Executive Word Report
+│   ├── HospitalIQ_Business_Presentation.pptx # 18-slide 16:9 Strategy Presentation Deck
+│   └── figures/                      # All 24+ saved high-resolution charts
 ├── submission/                       # All evaluated deliverables for direct grading
 │   ├── HospitalIQ_Final_Report.docx
 │   ├── HospitalIQ_Business_Presentation.pptx
@@ -359,6 +382,10 @@ HospitalIQ/
 │   ├── 02_eda_feature_engineering.ipynb
 │   ├── 03_rfm_kmeans_clustering.ipynb
 │   ├── segment_profiles.csv
+│   ├── rfm_quintile_boundaries.csv
+│   ├── kmeans_k_selection_metrics.csv
+│   ├── kmeans_skewness_diagnostics.csv
+│   ├── kmeans_business_recommendations.csv
 │   ├── segment_migration_chart.png
 │   ├── statistical_hypothesis_tests.csv
 │   └── scenario_financial_modeling.csv

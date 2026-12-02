@@ -77,6 +77,8 @@ def evaluate_k_selection(X_scaled: np.ndarray, k_range=range(2, 9), seed=42) -> 
     silhouette_scores = []
     davies_bouldin_scores = []
     calinski_harabasz_scores = []
+    min_cluster_pcts = []
+    max_cluster_pcts = []
     
     # Subsample for fast, stable silhouette scoring on large patient cohorts
     sample_size = min(15000, len(X_scaled))
@@ -100,8 +102,12 @@ def evaluate_k_selection(X_scaled: np.ndarray, k_range=range(2, 9), seed=42) -> 
         
         ch_score = calinski_harabasz_score(X_sample, labels[sample_indices])
         calinski_harabasz_scores.append(ch_score)
+
+        pcts = pd.Series(labels).value_counts(normalize=True) * 100.0
+        min_cluster_pcts.append(round(float(pcts.min()), 2))
+        max_cluster_pcts.append(round(float(pcts.max()), 2))
         
-        print(f"K = {k}: Inertia = {km.inertia_:,.1f}, Silhouette = {sil:.4f}, Davies-Bouldin = {db_score:.4f}, Calinski-Harabasz = {ch_score:,.1f}")
+        print(f"K = {k}: Inertia = {km.inertia_:,.1f}, Silhouette = {sil:.4f}, Davies-Bouldin = {db_score:.4f}, Calinski-Harabasz = {ch_score:,.1f}, Size=[{pcts.min():.2f}%, {pcts.max():.2f}%]")
         
     # Chart 1: Elbow Curve
     fig, ax = plt.subplots(figsize=(8, 4.5))
@@ -139,6 +145,8 @@ def evaluate_k_selection(X_scaled: np.ndarray, k_range=range(2, 9), seed=42) -> 
         "silhouette_scores": silhouette_scores,
         "davies_bouldin_scores": davies_bouldin_scores,
         "calinski_harabasz_scores": calinski_harabasz_scores,
+        "min_cluster_pcts": min_cluster_pcts,
+        "max_cluster_pcts": max_cluster_pcts,
         "optimal_k": optimal_k,
         "elbow_chart": elbow_path,
         "silhouette_chart": sil_path,
@@ -208,23 +216,35 @@ def train_kmeans_model(df: pd.DataFrame, X_scaled: np.ndarray, k: int = 5, seed:
             
     # Compile comprehensive profiling table
     total_rev = df_clustered["monetary_total"].sum()
-    profile = df_clustered.groupby(["cluster_id", "cluster_name"]).agg(
-        patient_count=("patient_id", "count"),
-        total_revenue_inr=("monetary_total", "sum"),
-        avg_recency_days=("recency_days", "mean"),
-        avg_visit_frequency=("visit_frequency", "mean"),
-        avg_monetary_inr=("monetary_total", "mean"),
-        avg_billing_per_txn=("avg_billing_value", "mean"),
-        admission_rate_pct=("admission_frequency", lambda x: (x > 0).mean() * 100),
-        avg_los_days=("avg_length_of_stay", "mean"),
-        readmission_rate_pct=("readmission_rate", "mean"),
-        avg_lab_utilization=("lab_utilization", "mean"),
-        avg_dept_diversity=("department_diversity", "mean"),
-        avg_age=("age", "mean"),
-    ).reset_index()
-    
+    total_bed_days = max(1.0, float(df_clustered["total_los"].sum())) if "total_los" in df_clustered.columns else 1.0
+    # Network total available bed-days across 4 hospitals (1,250 beds * 670 days = 837,500)
+    network_available_bed_days = 1250.0 * 670.0
+
+    agg_dict = {
+        "patient_count": ("patient_id", "count"),
+        "total_revenue_inr": ("monetary_total", "sum"),
+        "avg_recency_days": ("recency_days", "mean"),
+        "avg_visit_frequency": ("visit_frequency", "mean"),
+        "avg_monetary_inr": ("monetary_total", "mean"),
+        "avg_billing_per_txn": ("avg_billing_value", "mean"),
+        "admission_rate_pct": ("admission_frequency", lambda x: (x > 0).mean() * 100),
+        "avg_los_days": ("avg_length_of_stay", "mean"),
+        "readmission_rate_pct": ("readmission_rate", "mean"),
+        "avg_lab_utilization": ("lab_utilization", "mean"),
+        "avg_dept_diversity": ("department_diversity", "mean"),
+        "avg_age": ("age", "mean"),
+    }
+    if "total_los" in df_clustered.columns:
+        agg_dict["total_bed_days"] = ("total_los", "sum")
+
+    profile = df_clustered.groupby(["cluster_id", "cluster_name"]).agg(**agg_dict).reset_index()
+    if "total_bed_days" not in profile.columns:
+        profile["total_bed_days"] = 0.0
+
     profile["patient_share_pct"] = ((profile["patient_count"] / total_patients) * 100).round(2)
     profile["revenue_share_pct"] = ((profile["total_revenue_inr"] / total_rev) * 100).round(2)
+    profile["bed_day_share_pct"] = ((profile["total_bed_days"] / total_bed_days) * 100).round(2)
+    profile["bed_occupancy_pct"] = ((profile["total_bed_days"] / network_available_bed_days) * 100).round(2)
     
     # Round numerical metrics
     profile["avg_recency_days"] = profile["avg_recency_days"].round(1)
@@ -274,16 +294,17 @@ def plot_kmeans_profile_charts(profile: pd.DataFrame, df_clustered: pd.DataFrame
     # 2. Distinguishing KPIs Comparison (At least 3 KPIs)
     kpis = ["avg_monetary_inr", "avg_visit_frequency", "avg_los_days", "admission_rate_pct"]
     kpi_labels = ["Avg Spend (₹)", "Visit Frequency", "Avg LOS (Days)", "Admission Rate (%)"]
+    short_names = [f"C{cid}\n{name.split()[0]}" for cid, name in zip(profile["cluster_id"], profile["cluster_name"])]
     
-    fig, axes = plt.subplots(2, 2, figsize=(12, 8))
+    fig, axes = plt.subplots(2, 2, figsize=(12.5, 8.2))
     for idx, (kpi, label) in enumerate(zip(kpis, kpi_labels)):
         ax = axes[idx // 2, idx % 2]
-        bars = ax.bar([name.split()[0] for name in profile["cluster_name"]], profile[kpi], color=colors, edgecolor="black", alpha=0.85)
+        bars = ax.bar(short_names, profile[kpi], color=colors, edgecolor="black", alpha=0.85)
         for bar in bars:
             h = bar.get_height()
-            ax.text(bar.get_x() + bar.get_width()/2.0, h * 1.02, f"{h:,.1f}" if h < 1000 else f"₹{h:,.0f}", ha="center", va="bottom", fontsize=9, fontweight="bold")
+            ax.text(bar.get_x() + bar.get_width()/2.0, h * 1.02 + 0.01, f"{h:,.1f}" if h < 1000 else f"₹{h:,.0f}", ha="center", va="bottom", fontsize=9, fontweight="bold")
         ax.set_title(label, fontweight="bold")
-        ax.set_ylim(0, max(profile[kpi]) * 1.2)
+        ax.set_ylim(0, max(profile[kpi]) * 1.22)
         ax.grid(True, linestyle="--", alpha=0.5)
         
     fig.suptitle("K-Means 4: Demonstration of Meaningful Distinctions Across 4 Core KPIs", fontsize=13, fontweight="bold")
@@ -489,9 +510,33 @@ def run_kmeans_clustering(features_path: str, rfm_path: str, output_path: str) -
         
     # Prepare data & scale
     X_trans, X_scaled, scaler, skew_metrics = prepare_clustering_data(df)
+    skew_rows = []
+    for col in CLUSTER_FEATURES:
+        sb = round(float(skew_metrics["skew_before"][col]), 2)
+        sa = round(float(skew_metrics["skew_after"][col]), 2)
+        skew_rows.append({
+            "feature": col,
+            "skew_before": sb,
+            "skew_after": sa,
+            "transformation": "log1p + StandardScaler" if abs(sb) > 0.8 and df[col].min() >= 0 else "StandardScaler",
+            "mean_after_log": round(float(X_trans[col].mean()), 3),
+            "std_after_log": round(float(X_trans[col].std()), 3),
+        })
+    skew_df = pd.DataFrame(skew_rows)
+    skew_df.to_csv(os.path.join(os.path.dirname(output_path), "kmeans_skewness_diagnostics.csv"), index=False)
     
     # Evaluate K
     eval_res, optimal_k = evaluate_k_selection(X_scaled, k_range=range(2, 9), seed=42)
+    k_metrics_df = pd.DataFrame({
+        "k": eval_res["k_values"],
+        "inertia": [round(float(x), 1) for x in eval_res["inertias"]],
+        "silhouette_score": [round(float(x), 4) for x in eval_res["silhouette_scores"]],
+        "davies_bouldin_index": [round(float(x), 4) for x in eval_res["davies_bouldin_scores"]],
+        "calinski_harabasz_index": [round(float(x), 1) for x in eval_res["calinski_harabasz_scores"]],
+        "min_cluster_pct": eval_res["min_cluster_pcts"],
+        "max_cluster_pct": eval_res["max_cluster_pcts"],
+    })
+    k_metrics_df.to_csv(os.path.join(os.path.dirname(output_path), "kmeans_k_selection_metrics.csv"), index=False)
     
     # Train final model
     df_clustered, profile = train_kmeans_model(df, X_scaled, k=optimal_k, seed=42)
